@@ -42,7 +42,7 @@ VR and AR need a secure address (`https://` or `localhost`) and a headset or an 
 | `scripts/build-basemap.sh` | Makes a map file (PMTiles) for a bounding box from the Protomaps daily build. |
 | `scripts/build-basemap-tiers.sh` | Makes three whole-world map files: zoom 3 (about 2 MB), zoom 5 (about 15 MB), zoom 7 (about 190 MB). |
 | `docs/storage-contract.md` | How an app declares the storage it shares with mapp. |
-| `tests/test_onefile.js` | Tests for `onefile.js` and for the page's own file references. |
+| `tests/test_onefile.js` | Tests for `onefile.js`, for the page's own file references, and that the page stays generic. |
 
 ## Making a map file
 
@@ -80,6 +80,10 @@ Scripts and stylesheets on the page's own host are put inside the file. Addresse
 ```sh
 node tests/test_onefile.js
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The libraries in `lib/` keep their own licences, listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Where it came from
 

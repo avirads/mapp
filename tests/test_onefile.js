@@ -41,7 +41,11 @@ const fake = async (u) => { asked.push(u); return u in files ? { ok: true, text:
   const disk = async (u) => { const p = u === 'file:///index.html' ? 'index.html' : u.replace('file:///', ''); const f = path.join(root, p); return fs.existsSync(f) ? { ok: true, text: async () => fs.readFileSync(f, 'utf8') } : { ok: false }; };
   const one = await onefile('file:///index.html', { fetch: disk });
   ok('the shell saved as one file has no local reference left', onefile.refs(one).length === 0 && one.length > page.length + 300000);
-  ok('the shell knows nothing of any particular app', !/bharthi/i.test(page));
+  // generic: the page declares no app's storage of its own, asks no server for anything, and names no host
+  const head = page.slice(0, page.indexOf('</head>'));
+  ok('the shell declares no storage contract of its own', !/<meta\s+name=["']shell-storage["']/i.test(head));
+  ok('the shell calls no server API', !/["'`]\/api\//.test(page) && !/fetch\(\s*["'`]\//.test(page));
+  ok('the shell loads nothing from another host', onefile.refs(page).every(onefile.isLocal) && !/<(script|link)[^>]+(src|href)=["'](https?:)?\/\//i.test(page));
 
   console.log('ALL PASS ' + n + ' / ' + n);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
