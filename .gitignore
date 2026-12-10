@@ -1,0 +1,5 @@
+# map files are built, not kept (they run to hundreds of MB)
+tiles/
+# the pmtiles command the build script downloads
+.bin/
+node_modules/

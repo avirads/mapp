@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mapp</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="lib/MarkerCluster.css">
+<link rel="stylesheet" href="lib/MarkerCluster.Default.css">
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--fg:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--ok:#3fb950}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+button,select,input[type=text],label.btn{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font:inherit;min-height:34px}
+button,label.btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.4;cursor:default}
+button:hover:not(:disabled),label.btn:hover{border-color:var(--accent)}
+.dim{color:var(--dim)}
+/* the whole window is the stage; every view fills it and the controls float over it */
+#stage{position:fixed;inset:0}
+html,body{overscroll-behavior:none}
+#appfrm{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0d1117;display:none}
+#map{position:absolute;inset:0;background:#0a0e14;display:none}
+#map .leaflet-container{background:#0a0e14}
+#cards{position:absolute;inset:0;overflow:auto;padding:16px;display:none;align-content:start;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;min-width:0}
+.card:hover{border-color:var(--accent)}
+.card .t{font-weight:600;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv{display:grid;grid-template-columns:minmax(60px,34%) 1fr;gap:2px 8px;font-size:12px}
+.kv span:nth-child(odd){color:var(--dim)}.kv span{overflow:hidden;text-overflow:ellipsis;word-break:break-word}
+#more{grid-column:1/-1;justify-self:center}
+#empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;max-width:380px;color:var(--dim);display:none;pointer-events:none}
+#g3{position:absolute;inset:0;width:100%;height:100%;display:none;background:radial-gradient(circle at 50% 40%,#10192a,#05080d);touch-action:none;cursor:grab}
+#g3hint{position:absolute;left:12px;bottom:10px;display:none;font-size:12px;color:var(--dim);pointer-events:none}
+#mapnote{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:900;background:rgba(40,30,8,.9);border:1px solid var(--line);border-radius:8px;padding:5px 12px;font-size:12px;color:#d29922;display:none;max-width:calc(100% - 90px)}
+.hdot{border-radius:50%;background:#e5533d;border:1px solid rgba(255,255,255,.7);box-shadow:0 0 0 2px rgba(229,83,61,.25)}
+/* floating panel: drag the title bar, resize the right edge, close to a button */
+#panel{position:fixed;left:10px;top:10px;z-index:1100;width:min(380px,calc(100vw - 20px));max-width:calc(100vw - 20px);min-width:240px;max-height:calc(100vh - 20px);overflow:auto;resize:both;background:rgba(13,17,23,.92);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(4px);box-shadow:0 4px 18px rgba(0,0,0,.45);padding:10px 14px 12px}
+body.pclosed #panel{display:none}
+body.pmin #panel{height:auto !important;overflow:hidden;resize:none}
+body.pmin #panel > :not(#phead){display:none !important}
+body.pmin #phead{margin-bottom:-2px;border-radius:10px}
+#phead{display:flex;align-items:center;gap:8px;margin:-10px -14px 8px;padding:7px 10px 7px 12px;border-radius:10px 10px 0 0;background:linear-gradient(#233a5e,#1b2c49);border-bottom:1px solid #2f4a78;cursor:grab;user-select:none;touch-action:none;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+#phead:hover{background:linear-gradient(#2a4570,#20355a)}
+#phead .sp{flex:1}
+#phead .grip{width:12px;height:18px;flex:none;opacity:.85;background:radial-gradient(circle,#c9d6ea 1.6px,transparent 2px) 0 0/6px 6px}
+#phead button{margin-left:6px;min-height:24px;padding:0 9px;line-height:1;font-size:16px;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}
+#fopen{display:none;position:fixed;left:10px;top:10px;z-index:1100;width:42px;background:rgba(22,27,34,.92)}
+body.pclosed #fopen{display:flex}
+.slot{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin-bottom:6px}
+.slot b{font-weight:600;width:42px;flex:none}
+.slot .st{font-size:12px;color:var(--dim);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot.on .st{color:var(--ok)}
+.slot button,.slot label.btn{min-height:28px;padding:2px 9px}
+.sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:10px 0 4px}
+.fl{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim)}
+.fl span{padding-left:2px;text-transform:uppercase;letter-spacing:.04em}
+#fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#fgrid select,#fgrid input{width:100%;min-width:0;text-overflow:ellipsis}
+#fgrid .wide{grid-column:1/-1}
+#acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#acts button{flex:1 1 auto}
+#cnt{font-size:12px;color:var(--dim);margin-top:6px}
+/* mode tabs + card/map toggle */
+#modes{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:8px}
+#modes button{flex:1 1 auto;border:0;border-radius:0;background:transparent;font-weight:600;padding:4px 6px;min-height:34px}
+#modes button+button{border-left:1px solid var(--line)}
+#modes button.act{background:var(--accent);color:#04121f}
+#modes button[data-xr=no]{opacity:.45}
+#xrexit{position:fixed;right:12px;top:58px;z-index:1200;display:none}
+#detail{position:fixed;top:10px;right:10px;bottom:10px;width:min(400px,calc(100% - 20px));z-index:1200;display:none;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#detail .x{position:absolute;right:8px;top:8px;min-height:26px;padding:0 9px}
+.rec{border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0}
+.rec .t{font-weight:600;margin-bottom:4px}
+#map .leaflet-control-attribution{background:rgba(13,17,23,.7);color:#5b6470}
+#map .leaflet-control-attribution a{color:#7d8590}
+#map .leaflet-control-attribution{width:22px;height:22px;padding:0;margin:0 10px 10px 0;border-radius:50%;overflow:hidden;cursor:pointer;font-size:0;line-height:22px;text-align:center;border:1px solid var(--line);background:rgba(13,17,23,.85)}
+#map .leaflet-control-attribution::before{content:'i';font:italic 700 13px/20px Georgia,serif;color:#9aa4b0}
+#map .leaflet-control-attribution.attr-open{width:auto;height:auto;padding:3px 8px;border-radius:8px;font-size:11px;line-height:1.4;text-align:left}
+#map .leaflet-control-attribution.attr-open::before{content:none}
+#veil{display:none;position:fixed;inset:0;z-index:1500;background:rgba(13,17,23,.9);align-items:center;justify-content:center;font-size:20px;border:3px dashed var(--ok)}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;display:none;z-index:1600}
+@media (max-width:640px){
+  #panel{max-height:72vh;resize:none;padding:8px 10px 10px}
+  #phead{margin:-8px -10px 6px}
+  body.pclosed #fopen{left:8px;top:8px}
+  #detail{top:auto !important;left:0;right:0;bottom:0;width:100%;max-height:62%;border-radius:12px 12px 0 0}
+  .leaflet-control-zoom{display:none}
+  #mapnote{bottom:58px}
+  #cards{padding-top:80px;padding-bottom:70px}
+  #xrexit{top:auto;bottom:58px}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <iframe id="appfrm" title="app" onload="window.pushFilters&&pushFilters()"></iframe>
+  <div id="map"></div>
+  <div id="cards"></div>
+  <canvas id="g3"></canvas><div id="g3hint"></div>
+  <div id="empty"></div>
+  <div id="mapnote"></div>
+</div>
+<button id="xrexit" onclick="endXr()">Exit VR/AR</button>
+<button id="fopen" onclick="setPanel(true)" title="Show panel" aria-label="Show panel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg></button>
+<div id="panel">
+  <div id="phead"><span class="grip"></span><span>Shell</span><span class="sp"></span><button id="b_min" onclick="minPanel()" title="Minimize" aria-label="Minimize panel">&minus;</button><button onclick="setPanel(false)" title="Close" aria-label="Close panel">&times;</button></div>
+  <div id="modes" role="tablist" aria-label="View mode"><button data-mode="data" class="act">Data</button><button data-mode="app" style="display:none">App</button><button data-mode="2d">2D</button><button data-mode="3d">3D</button><button data-mode="vr" data-xr="no" title="checking...">VR</button><button data-mode="ar" data-xr="no" title="checking...">AR</button></div>
+  <div class="slot" id="s_app"><b>App</b><span class="st" id="t_app">not loaded</span>
+    <label class="btn">Import<input type="file" accept=".html,.htm,text/html" hidden onchange="importFiles(this.files);this.value=''"></label></div>
+  <div class="slot" id="s_map"><b>Map</b><span class="st" id="t_map">not loaded</span>
+    <label class="btn">Import<input type="file" accept=".pmtiles" hidden onchange="importFiles(this.files);this.value=''"></label></div>
+  <div class="slot" id="s_data"><b>Data</b><span class="st" id="t_data">not loaded</span>
+    <label class="btn">Import<input type="file" accept=".json,.geojson,.gz,application/json" multiple hidden onchange="importFiles(this.files);this.value=''"></label></div>
+  <div id="fsec" style="display:none"><div class="sec">Filters</div><div id="fgrid"></div><div id="cnt"></div></div>
+  <div id="acts"><button onclick="resetFilters()" id="b_reset" style="display:none">Reset</button><button onclick="saveShell()" title="Save this shell as one self-contained file that works offline">Save shell</button><button onclick="clearAll()" title="Remove everything this page has stored in the browser">Clear all</button></div>
+</div>
+<div id="detail"><button class="x" onclick="closeDetail()" aria-label="Close">&times;</button><div id="detailbody"></div></div>
+<div id="veil">Drop app, map or data files</div>
+<div id="msg"></div>
+<script src="lib/leaflet.js"></script>
+<script src="lib/leaflet.markercluster.js"></script>
+<script src="lib/protomaps-leaflet.js"></script>
+<script src="onefile.js"></script>
+<script>
+// Generic offline shell. It ships with no app, map or data of its own and knows nothing about any particular app.
+// It imports an app (.html), a map (.pmtiles) and data (.json / .json.gz / GeoJSON), keeps them in this browser, exports each separately,
+// runs the app when one is present and otherwise shows whatever the data and map can show alone (table, lat/lng plot, 2D/3D/VR/AR globe).
+// An app can opt in to sharing its storage with the shell by declaring it in its <head>:
+//   <meta name="shell-storage" content='{"db":"x","version":1,"store":"data","dataKey":"rows","mapKey":"map","key":["id"],"envelope":{"format":"x"},"name":"x"}'>
+// The shell then mirrors the data (as {rows,sig,ts}) and the map (as a Blob) into that IndexedDB database for the app to read.
+var S = {app:null, map:null, mapName:'map.pmtiles', rows:null, sig:null, cfg:null};
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function say(t){var m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(say._t);say._t=setTimeout(function(){m.style.display='none';},4500);}
+
+function idbOpen(name,ver,store){return new Promise(function(res,rej){var r=indexedDB.open(name,ver||1);r.onupgradeneeded=function(){if(!r.result.objectStoreNames.contains(store))r.result.createObjectStore(store);};r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};});}
+function idb(){return idbOpen('offline-shell',1,'data');}
+function idbGet(db,k,st){st=st||'data';return new Promise(function(res,rej){var q=db.transaction(st,'readonly').objectStore(st).get(k);q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};});}
+function idbPut(db,k,v,st){st=st||'data';return new Promise(function(res,rej){var t=db.transaction(st,'readwrite');t.objectStore(st).put(v,k);t.oncomplete=res;t.onerror=function(){rej(t.error);};});}
+function idbDel(db,k,st){st=st||'data';return new Promise(function(res,rej){var t=db.transaction(st,'readwrite');t.objectStore(st).delete(k);t.oncomplete=res;t.onerror=function(){rej(t.error);};});}
+
+async function boot(){
+  try{
+    var db=await idb();
+    S.app=await idbGet(db,'app')||null;
+    S.map=await idbGet(db,'map')||null;
+    S.mapName=await idbGet(db,'map_name')||'map.pmtiles';
+    S.cfg=await idbGet(db,'cfg')||null;
+    var d=await idbGet(db,'rows'); if(d&&d.rows){S.rows=d.rows;S.sig=d.sig||null;}
+  }catch(e){}
+  if(S.map){ MODE='2d'; MODE_SET=true; }   // a map is already stored: reopen on the map
+  render(false);
+}
+// copy data + map into the database the app declared (only when an app declared one)
+async function mirror(){
+  var c=S.cfg; if(!c||!c.db) return;
+  try{
+    var st=c.store||'data', db=await idbOpen(c.db,c.version||1,st);
+    if(S.rows) await idbPut(db,c.dataKey||'rows',{rows:S.rows,sig:S.sig,ts:Date.now()},st);
+    if(S.map&&c.mapKey) await idbPut(db,c.mapKey,S.map,st);
+    if(S.mapName&&c.mapKey) await idbPut(db,c.mapNameKey||(c.mapKey+'_name'),S.mapName,st);
+    db.close();
+  }catch(e){ say('Could not share storage with the app: '+e.message); }
+}
+function readContract(html){
+  var m=/<meta\s+name=["']shell-storage["']\s+content='([^']*)'/i.exec(html)||/<meta\s+name=["']shell-storage["']\s+content="([^"]*)"/i.exec(html);
+  if(!m) return null; try{ return JSON.parse(m[1].replace(/&quot;/g,'"')); }catch(e){ return null; }
+}
+
+// ---- file recognition ---------------------------------------------------------
+async function sniff(f){
+  var head=new Uint8Array(await f.slice(0,16).arrayBuffer());
+  var txt=String.fromCharCode.apply(null,head);
+  if(txt.slice(0,7)==='PMTiles') return 'map';
+  if(head[0]===0x1f&&head[1]===0x8b) return 'data';
+  var n=f.name.toLowerCase();
+  if(/\.pmtiles$/.test(n)) return 'map';
+  if(/\.(html?|xhtml)$/.test(n)||/^\s*(<!doctype|<html)/i.test(txt)) return 'app';
+  if(/\.(json|geojson)$/.test(n)||/^\s*[\[{]/.test(txt)) return 'data';
+  return null;
+}
+function findRows(d){
+  if(Array.isArray(d)) return d;
+  if(d&&d.type==='FeatureCollection'&&Array.isArray(d.features)) return d.features.map(function(f){var p=Object.assign({},f.properties||{}),g=f.geometry; if(g&&g.type==='Point'&&g.coordinates){p.lng=g.coordinates[0];p.lat=g.coordinates[1];} return p;});
+  if(d&&typeof d==='object'){ if(Array.isArray(d.rows)) return d.rows; for(var k in d) if(Array.isArray(d[k])) return d[k]; }
+  return null;
+}
+async function readRows(f){
+  var buf=await f.arrayBuffer(),u=new Uint8Array(buf),text;
+  if(u[0]===0x1f&&u[1]===0x8b){
+    if(typeof DecompressionStream==='undefined') throw new Error('this browser cannot read .gz, unzip it first');
+    text=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  } else text=new TextDecoder().decode(u);
+  var rows=findRows(JSON.parse(text));
+  if(!rows) throw new Error('no list of records found in this JSON');
+  rows=rows.filter(function(r){return r&&typeof r==='object'&&!Array.isArray(r);});
+  if(!rows.length) throw new Error('the JSON holds no records');
+  return rows;
+}
+function mapHeader(u){   // PMTiles v3 header
+  var dv=new DataView(u.buffer,u.byteOffset,u.byteLength);
+  return {version:u[7],minzoom:u[100],maxzoom:u[101],
+    bbox:[dv.getInt32(102,true)/1e7,dv.getInt32(106,true)/1e7,dv.getInt32(110,true)/1e7,dv.getInt32(114,true)/1e7]};
+}
+function rowKey(r){var k=S.cfg&&S.cfg.key; return k&&k.length?k.map(function(f){return r[f];}).join('|'):null;}
+async function importFiles(files){
+  files=Array.prototype.slice.call(files);        // copy: the input is reset right after this call, which empties a live FileList
+  var db=await idb(), incoming=[], did=[];
+  for(var i=0;i<files.length;i++){
+    var f=files[i], kind=await sniff(f);
+    try{
+      if(kind==='app'){
+        var t=await f.text();
+        S.app=t; S.cfg=readContract(t); await idbPut(db,'app',t); if(S.cfg) await idbPut(db,'cfg',S.cfg); else await idbDel(db,'cfg'); did.push('app');
+      } else if(kind==='map'){
+        var h=new Uint8Array(await f.slice(0,127).arrayBuffer());
+        if(String.fromCharCode.apply(null,h.slice(0,7))!=='PMTiles'||h[7]!==3) throw new Error('not a PMTiles v3 file');
+        S.map=f; S.mapName=f.name; await idbPut(db,'map',f); await idbPut(db,'map_name',f.name); did.push('map');
+      } else if(kind==='data'){
+        incoming=incoming.concat(await readRows(f)); did.push('data');
+      } else throw new Error('not an app (.html), map (.pmtiles) or data (.json) file');
+    }catch(e){ say(f.name+': '+e.message); }
+  }
+  if(incoming.length){
+    var keyed=incoming.length&&rowKey(incoming[0])!=null;
+    if(keyed){ var m={}; (S.rows||[]).concat(incoming).forEach(function(r){m[rowKey(r)]=r;}); S.rows=Object.keys(m).map(function(k){return m[k];}); }
+    else S.rows=(S.rows||[]).concat(incoming);
+    S.sig='file:'+Date.now(); await idbPut(db,'rows',{rows:S.rows,sig:S.sig,ts:Date.now()});
+  }
+  if(did.length){ await mirror(); say('Imported: '+did.filter(function(x,i){return did.indexOf(x)===i;}).join(', ')); render(true); if(did.indexOf('map')>=0) setMode('2d'); }   // a map was imported: show it
+}
+
+// ---- export (each part separately) ---------------------------------------------
+function save(name,blob){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}
+function stamp(){return new Date().toISOString().slice(0,10).replace(/-/g,'');}
+function nm(){return (S.cfg&&S.cfg.name)||'';}
+function exportApp(){ if(S.app) save((nm()||'app')+'.html',new Blob([S.app],{type:'text/html'})); }
+function exportMap(){ if(S.map) save(S.mapName||'map.pmtiles',S.map); }
+function exportData(){
+  if(!S.rows) return;
+  var env=S.cfg&&S.cfg.envelope, body=env?Object.assign({},env,{exported:new Date().toISOString(),count:S.rows.length,rows:S.rows}):S.rows;
+  save((nm()?nm()+'-':'')+'data-'+stamp()+'.json',new Blob([JSON.stringify(body)],{type:'application/json'}));
+}
+async function clearAll(){
+  if(!confirm('Remove the app, map and data stored in this browser?')) return;
+  var db=await idb(); for(var k of ['app','map','map_name','rows','cfg']) await idbDel(db,k);
+  if(S.cfg&&S.cfg.db){ try{ var st=S.cfg.store||'data', d2=await idbOpen(S.cfg.db,S.cfg.version||1,st); for(var k2 of [S.cfg.dataKey||'rows',S.cfg.mapKey,S.cfg.mapKey&&(S.cfg.mapNameKey||S.cfg.mapKey+'_name')]) if(k2) await idbDel(d2,k2,st); d2.close(); }catch(e){} }
+  S={app:null,map:null,mapName:'map.pmtiles',rows:null,sig:null,cfg:null}; render(true);
+}
+
+// ---- records: coordinates, filters ---------------------------------------------------
+function geo(r){   // latitude / longitude under any of the usual field names
+  var la=r.lat!=null?r.lat:r.latitude, lo=r.lng!=null?r.lng:(r.lon!=null?r.lon:(r.long!=null?r.long:r.longitude));
+  if(la==null||lo==null||la===''||lo===''||!isFinite(+la)||!isFinite(+lo)) return null;
+  return [+la,+lo];
+}
+var GEOKEYS={lat:1,lng:1,lon:1,long:1,latitude:1,longitude:1};
+function val(r,c){var v=r[c];return (v==null||v==='')?'(none)':String(v);}
+var FS={}, FQ='', FCOLS=[], DIRT={map:1,cards:1,g3:1}, MAPFIT=false, CARDLIM=90;
+function facetCols(){
+  if(S.cfg&&S.cfg.facets&&S.cfg.facets.length) return S.cfg.facets;
+  var rows=S.rows||[], n=rows.length, cand={};
+  rows.slice(0,3000).forEach(function(r){Object.keys(r).forEach(function(k){if(GEOKEYS[k]||(r[k]!==null&&typeof r[k]==='object'))return;(cand[k]=cand[k]||{})[val(r,k)]=1;});});
+  return Object.keys(cand).map(function(k){return {k:k,d:Object.keys(cand[k]).length};})
+    .filter(function(x){return x.d>=2&&x.d<=60&&(x.d<n*0.6||n<=12);}).sort(function(a,b){return a.d-b.d;}).slice(0,6).map(function(x){return x.k;});
+}
+function matches(r,skip){
+  for(var i=0;i<FCOLS.length;i++){var c=FCOLS[i]; if(c!==skip&&FS[c]&&val(r,c)!==FS[c]) return false;}
+  if(FQ){ var q=FQ; if(!Object.keys(r).some(function(k){var v=r[k];return v!=null&&typeof v!=='object'&&String(v).toLowerCase().indexOf(q)>=0;})) return false; }
+  return true;
+}
+function visibleRows(){return (S.rows||[]).filter(function(r){return matches(r,null);});}
+function pretty(k){return String(k).replace(/[_-]+/g,' ');}
+function buildFilters(){
+  FS={}; FQ=''; FCOLS=S.rows?facetCols():[];
+  var sec=$('fsec'); sec.style.display=S.rows?'block':'none'; $('b_reset').style.display=S.rows?'':'none';
+  if(!S.rows){ $('fgrid').innerHTML=''; return; }
+  var h='<label class="fl wide"><span>Search</span><input type="text" id="fq" placeholder="search any field..."></label>';
+  FCOLS.forEach(function(c,i){h+='<label class="fl"><span>'+esc(pretty(c))+'</span><select id="fs'+i+'"><option value="">All</option></select></label>';});
+  $('fgrid').innerHTML=h;
+  $('fq').oninput=function(){FQ=this.value.trim().toLowerCase();filtersChanged();};
+  FCOLS.forEach(function(c,i){$('fs'+i).onchange=function(){FS[c]=this.value;filtersChanged();};});
+  updateFacets();
+}
+function updateFacets(){   // each combo lists only what exists under the other active filters
+  var rows=S.rows||[];
+  FCOLS.forEach(function(c,i){
+    var sel=$('fs'+i); if(!sel) return; var keep=FS[c]||'', cnt={}, tot=0;
+    rows.forEach(function(r){ if(matches(r,c)){var v=val(r,c);cnt[v]=(cnt[v]||0)+1;tot++;} });
+    var keys=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];}).slice(0,80);
+    sel.length=1; sel.options[0].textContent='All ('+tot+')';
+    keys.forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=k+' ('+cnt[k]+')';sel.appendChild(o);});
+    if(keep&&keys.indexOf(keep)<0){var o=document.createElement('option');o.value=keep;o.textContent=keep+' (0)';sel.appendChild(o);}
+    sel.value=keep;
+  });
+  var n=visibleRows().length; $('cnt').textContent=n+' of '+rows.length+' records';
+}
+function pushFilters(){ var w=$('appfrm').contentWindow; if(w&&S.app) try{ w.postMessage({type:'shell-filters',filters:FS,q:FQ},'*'); }catch(e){} }
+function filtersChanged(){ updateFacets(); DIRT={map:1,cards:1,g3:1}; CARDLIM=90; pushFilters(); applyMode(); }   // every mode follows the filters: map, cards, globe (3D/VR/AR) and a loaded app
+function resetFilters(){ FS={}; FQ=''; if($('fq')) $('fq').value=''; MAPFIT=false; filtersChanged(); }
+
+// ---- 2D map (Leaflet + PMTiles basemap when the libraries are present, plain markers otherwise) ----
+var MAP=null, CL=null, BASE=null, BM_URL='https://basemap.local/shell.pmtiles';
+function haveMapLib(){return typeof L!=='undefined'&&!!L.map&&!!L.markerClusterGroup;}
+function b2h(blob){ return blob.slice(0,128).arrayBuffer().then(function(ab){var u=new Uint8Array(ab); if(String.fromCharCode.apply(null,u.slice(0,7))!=='PMTiles'||u[7]!==3) throw new Error('bad header'); return Math.max(1,Math.min(15,u[101]||5));}); }
+function installBasemap(){   // PMTiles reads the file with HTTP range requests: answer them from the stored Blob
+  if(!window.__bmFetch){
+    window.__bmFetch=true; var realFetch=window.fetch.bind(window);
+    window.fetch=function(u,init){
+      var url=(typeof u==='string')?u:(u&&u.url);
+      if(url===BM_URL&&S.map){
+        var b=S.map, rg=''; try{rg=new Headers((init&&init.headers)||{}).get('range')||'';}catch(e){}
+        var m=/bytes=(\d+)-(\d*)/.exec(rg), size=b.size;
+        if(!m) return Promise.resolve(new Response(b,{status:200,headers:{'Content-Length':String(size)}}));
+        var a=+m[1], z=m[2]?Math.min(+m[2],size-1):size-1;
+        return Promise.resolve(new Response(b.slice(a,z+1),{status:206,headers:{'Content-Range':'bytes '+a+'-'+z+'/'+size,'Content-Length':String(z-a+1)}}));
+      }
+      return realFetch(u,init);
+    };
+  }
+}
+function mapNote(t){var n=$('mapnote');n.textContent=t||'';n.style.display=t?'block':'none';}
+function addAttr(){   // credits collapse to a small (i) button below the zoom buttons
+  var c=L.control.attribution({prefix:false,position:'bottomright'}).addTo(MAP), el=c.getContainer();
+  if(el.parentNode) el.parentNode.appendChild(el);
+  L.DomEvent.disableClickPropagation(el);
+  el.addEventListener('click',function(e){if(e.target.closest('a'))return;el.classList.toggle('attr-open');});
+  MAP.on('click movestart',function(){el.classList.remove('attr-open');});
+}
+function fitMinZoom(){ if(!MAP) return; var h=$('map').clientHeight||600; MAP.setMinZoom(Math.max(1,Math.min(5,Math.ceil(Math.log(h/256)/Math.LN2)))); }
+function initMap(){
+  if(MAP||!haveMapLib()) return;
+  MAP=L.map('map',{worldCopyJump:true,maxBounds:[[-85.0511,-1000000],[85.0511,1000000]],maxBoundsViscosity:1,minZoom:2,maxZoom:15,zoomSnap:1,attributionControl:false}).setView([20,10],2);
+  MAP.zoomControl.setPosition('bottomright');
+  CL=L.markerClusterGroup({animate:false,showCoverageOnHover:false,maxClusterRadius:50}); MAP.addLayer(CL);
+  addAttr(); fitMinZoom();
+  new ResizeObserver(function(){ if(MAP){MAP.invalidateSize();fitMinZoom();} }).observe($('map'));
+  syncBasemap();
+}
+function syncBasemap(){
+  if(!MAP) return;
+  if(BASE){MAP.removeLayer(BASE);BASE=null;}
+  if(!S.map){ mapNote('No basemap loaded: import a .pmtiles file to draw one'); return; }
+  if(typeof protomapsL==='undefined'){ mapNote('Basemap drawing needs the map libraries'); return; }
+  installBasemap();
+  b2h(S.map).then(function(mz){
+    MAP.setMaxZoom(Math.min(15,mz+3));
+    BASE=protomapsL.leafletLayer({url:BM_URL,flavor:'dark',lang:'en',maxDataZoom:mz});
+    BASE.addTo(MAP); BASE.bringToBack&&BASE.bringToBack(); mapNote('');
+  }).catch(function(){ mapNote('That file is not a valid .pmtiles basemap'); });
+}
+function drawMarkers(){
+  if(!MAP) return;
+  CL.clearLayers(); var groups={}, order=[];
+  visibleRows().forEach(function(r){var g=geo(r); if(!g) return; var k=g[0].toFixed(4)+','+g[1].toFixed(4); if(!groups[k]){groups[k]={ll:g,rows:[]};order.push(k);} groups[k].rows.push(r);});
+  var b=[];
+  order.forEach(function(k){
+    var g=groups[k], m=L.marker(g.ll,{icon:L.divIcon({className:'hdot',iconSize:[12,12]})});
+    m.on('click',function(){showDetail(g.rows);}); CL.addLayer(m); b.push(g.ll);
+  });
+  if(b.length&&!MAPFIT){ MAPFIT=true; try{MAP.fitBounds(b,{padding:[60,60],maxZoom:6,animate:false});}catch(e){} }   // fit once; later filter changes keep the view where it is
+}
+
+// ---- card view and record details -------------------------------------------------------
+var CCOLS=[];
+function showCards(){
+  var rows=visibleRows(), box=$('cards'); CCOLS=pickCols(S.rows||[]);
+  var h=rows.slice(0,CARDLIM).map(function(r,i){
+    var t=CCOLS[0]?r[CCOLS[0]]:'';
+    return '<div class="card" data-i="'+i+'"><div class="t">'+esc(t==null||t===''?'(record)':t)+'</div><div class="kv">'+CCOLS.slice(1,7).map(function(c){return '<span>'+esc(pretty(c))+'</span><span>'+esc(r[c])+'</span>';}).join('')+'</div></div>';
+  }).join('');
+  if(rows.length>CARDLIM) h+='<button id="more" onclick="CARDLIM+=90;showCards()">Show more ('+(rows.length-CARDLIM)+' left)</button>';
+  box.innerHTML=h;
+  Array.prototype.forEach.call(box.querySelectorAll('.card'),function(el){el.onclick=function(){showDetail([rows[+el.dataset.i]]);};});
+}
+function pickCols(rows){   // the columns most records fill, in first-seen order, up to 8
+  var cnt={},ord=[]; rows.slice(0,300).forEach(function(r){Object.keys(r).forEach(function(k){if(typeof r[k]==='object'&&r[k]!==null)return;if(!(k in cnt)){cnt[k]=0;ord.push(k);}if(r[k]!=null&&r[k]!=='')cnt[k]++;});});
+  return ord.filter(function(k){return cnt[k]>0&&!GEOKEYS[k];}).sort(function(a,b){return cnt[b]-cnt[a]||ord.indexOf(a)-ord.indexOf(b);}).slice(0,8);
+}
+function showDetail(rows){
+  var cols=pickCols(S.rows||[]);
+  $('detailbody').innerHTML='<h3 style="margin:0 28px 6px 0">'+rows.length+(rows.length===1?' record':' records')+'</h3>'+rows.slice(0,40).map(function(r){
+    var ks=Object.keys(r).filter(function(k){return r[k]!=null&&r[k]!==''}).slice(0,40);
+    return '<div class="rec"><div class="t">'+esc(cols[0]?r[cols[0]]:'')+'</div><div class="kv">'+ks.map(function(k){var v=r[k];return '<span>'+esc(pretty(k))+'</span><span>'+esc(typeof v==='object'?JSON.stringify(v):v)+'</span>';}).join('')+'</div></div>';
+  }).join('')+(rows.length>40?'<div class="dim">first 40 shown</div>':'');
+  $('detail').style.display='block';
+}
+function closeDetail(){$('detail').style.display='none';}
+
+// ---- rendering ------------------------------------------------------------------------
+function render(reloadApp){
+  function slot(n,on,txt){$('s_'+n).className='slot'+(on?' on':'');$('t_'+n).textContent=txt;}
+  slot('app',!!S.app,S.app?Math.round(S.app.length/1024)+' KB':'not loaded');
+  slot('map',!!S.map,S.map?S.mapName+' ('+(S.map.size>1048576?Math.round(S.map.size/1048576)+' MB':Math.round(S.map.size/1024)+' KB')+')':'not loaded');
+  slot('data',!!S.rows,S.rows?S.rows.length+' records':'not loaded');
+  var frm=$('appfrm'), tab=document.querySelector('#modes [data-mode="app"]');
+  tab.style.display=S.app?'':'none';
+  if(S.app){ if(reloadApp||!frm.dataset.loaded){ frm.srcdoc=S.app; frm.dataset.loaded='1'; } if(reloadApp||!MODE_SET) MODE='app'; }
+  else { frm.removeAttribute('srcdoc'); delete frm.dataset.loaded; if(MODE==='app') MODE='data'; }
+  if(reloadApp!==undefined){ buildFilters(); MAPFIT=false; }
+  DIRT={map:1,cards:1,g3:1};
+  if(MAP) syncBasemap();
+  applyMode();
+}
+
+// ---- floating panel: drag, resize (width), close ------------------------------------------
+function minPanel(){ var m=!document.body.classList.contains('pmin'); document.body.classList.toggle('pmin',m); $('b_min').innerHTML=m?'+':'&minus;'; $('b_min').title=m?'Restore':'Minimize'; try{localStorage.setItem('shell_panel_min',m?'1':'0');}catch(e){} }
+function setPanel(open){ document.body.classList.toggle('pclosed',!open); try{localStorage.setItem('shell_panel_open',open?'1':'0');}catch(e){} }
+(function(){
+  var fb=$('panel'), hd=$('phead'), drag=null, rt=null, ready=false;
+  function mobile(){return false;}   // dragging works on touch screens too
+  function clamp(){var r=fb.getBoundingClientRect();fb.style.left=Math.max(0,Math.min(window.innerWidth-Math.min(r.width,window.innerWidth),r.left))+'px';fb.style.top=Math.max(0,Math.min(window.innerHeight-40,r.top))+'px';}
+  try{
+    var p=JSON.parse(localStorage.getItem('shell_panel_pos')||'null'); if(p&&!mobile()){fb.style.left=p.x+'px';fb.style.top=p.y+'px';}
+    var sz=JSON.parse(localStorage.getItem('shell_panel_size')||'null'); if(sz&&!mobile()){ fb.style.width=sz.w+'px'; if(sz.h) fb.style.height=sz.h+'px'; }
+    if(localStorage.getItem('shell_panel_open')==='0') document.body.classList.add('pclosed');
+    if(localStorage.getItem('shell_panel_min')==='1'){ document.body.classList.add('pmin'); $('b_min').innerHTML='+'; $('b_min').title='Restore'; }
+  }catch(e){}
+  hd.addEventListener('pointerdown',function(e){if(mobile()||e.target.closest('button'))return;var r=fb.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};hd.setPointerCapture(e.pointerId);hd.style.cursor='grabbing';});
+  hd.addEventListener('pointermove',function(e){if(!drag)return;fb.style.left=(e.clientX-drag.dx)+'px';fb.style.top=(e.clientY-drag.dy)+'px';clamp();});
+  hd.addEventListener('pointerup',function(){if(!drag)return;drag=null;hd.style.cursor='';var r=fb.getBoundingClientRect();try{localStorage.setItem('shell_panel_pos',JSON.stringify({x:r.left,y:r.top}));}catch(e){}});
+  window.addEventListener('resize',function(){if(!mobile())clamp();});
+  new ResizeObserver(function(){if(!ready||document.body.classList.contains('pclosed')||document.body.classList.contains('pmin'))return;clearTimeout(rt);rt=setTimeout(function(){var r=fb.getBoundingClientRect(); try{localStorage.setItem('shell_panel_size',JSON.stringify({w:Math.round(r.width),h:fb.style.height?Math.round(r.height):0}));}catch(e){}},300);}).observe(fb);
+  setTimeout(function(){ready=true;},1500);
+})();
+
+// ---- save the shell as one self-contained file (libraries inlined) -----------------------
+async function saveShell(){
+  try{ save('mapp.html',new Blob([await onefile(location.href)],{type:'text/html'})); }
+  catch(e){ say('Could not save the shell: '+e.message); }
+}
+
+// ---- drag and drop (drops over the app itself are handled by the app) --------------------
+(function(){
+  var depth=0;
+  window.addEventListener('dragenter',function(e){if(e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types||[],'Files')>=0){depth++;$('veil').style.display='flex';e.preventDefault();}});
+  window.addEventListener('dragover',function(e){e.preventDefault();});
+  window.addEventListener('dragleave',function(){depth=Math.max(0,depth-1);if(!depth)$('veil').style.display='none';});
+  window.addEventListener('drop',function(e){e.preventDefault();depth=0;$('veil').style.display='none';if(e.dataTransfer&&e.dataTransfer.files.length)importFiles(e.dataTransfer.files);});
+})();
+
+// ---- 2D / 3D / VR / AR modes ---------------------------------------------------------
+// 2D = the app (when loaded) or the table + lat/lng plot. 3D = a dependency-free WebGL globe of every host that has
+// coordinates. VR and AR run the same globe inside a WebXR immersive session. VR/AR need a secure origin (https or
+// localhost) plus a headset or AR phone; their tabs say why when unavailable and are rechecked when devices change.
+var MODE='2d', G=null, XR=null;
+function m4(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);}
+function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++){var v=0;for(var k=0;k<4;k++)v+=a[k*4+r]*b[c*4+k];o[c*4+r]=v;}return o;}
+function tr(x,y,z){var m=m4();m[12]=x;m[13]=y;m[14]=z;return m;}
+function sc(k){var m=m4();m[0]=m[5]=m[10]=k;return m;}
+function rx(a){var m=m4(),c=Math.cos(a),s=Math.sin(a);m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;}
+function ry(a){var m=m4(),c=Math.cos(a),s=Math.sin(a);m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;}
+function persp(f,asp,n,fa){var t=1/Math.tan(f/2),m=new Float32Array(16);m[0]=t/asp;m[5]=t;m[10]=(fa+n)/(n-fa);m[11]=-1;m[14]=2*fa*n/(n-fa);return m;}
+function ll(lat,lng,r){var a=lat*Math.PI/180,o=lng*Math.PI/180;return [r*Math.cos(a)*Math.sin(o),r*Math.sin(a),r*Math.cos(a)*Math.cos(o)];}
+
+function glInit(){
+  if(G) return G;
+  var cv=$('g3'), gl=cv.getContext('webgl',{antialias:true,alpha:true,xrCompatible:false});
+  if(!gl) return null;
+  function sh(t,src){var o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o;}
+  var pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec3 p;uniform mat4 mvp;uniform float px;uniform float k;varying float d;void main(){gl_Position=mvp*vec4(p,1.);gl_PointSize=clamp(px*k/max(gl_Position.w,.05),2.,26.);}'));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec4 col;uniform float round;void main(){if(round>.5){vec2 c=gl_PointCoord-.5;if(dot(c,c)>.25)discard;}gl_FragColor=col;}'));
+  gl.linkProgram(pr);
+  var pr2=gl.createProgram();   // textured sphere: the basemap drawn on the globe
+  gl.attachShader(pr2,sh(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec2 uv;uniform mat4 mvp;varying vec2 vuv;void main(){gl_Position=mvp*vec4(p,1.);vuv=uv;}'));
+  gl.attachShader(pr2,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform sampler2D tex;varying vec2 vuv;void main(){gl_FragColor=texture2D(tex,vuv);}'));
+  gl.bindAttribLocation(pr2,0,'p'); gl.bindAttribLocation(pr2,1,'uv'); gl.linkProgram(pr2);
+  gl.useProgram(pr);
+  G={cv:cv,gl:gl,pr:pr,pr2:pr2,loc2:{mvp:gl.getUniformLocation(pr2,'mvp'),tex:gl.getUniformLocation(pr2,'tex')},loc:{p:gl.getAttribLocation(pr,'p'),mvp:gl.getUniformLocation(pr,'mvp'),px:gl.getUniformLocation(pr,'px'),k:gl.getUniformLocation(pr,'k'),col:gl.getUniformLocation(pr,'col'),round:gl.getUniformLocation(pr,'round')},
+     yaw:0.5,pitch:0.35,dist:3.2,auto:true,npts:0};
+  // graticule every 30 degrees, sphere shell (hides hosts on the far side), host points
+  var L=[];
+  function line(f){var prev=null;for(var i=0;i<=72;i++){var q=f(i/72);if(prev)L.push(prev[0],prev[1],prev[2],q[0],q[1],q[2]);prev=q;}}
+  for(var lat=-60;lat<=60;lat+=30)(function(la){line(function(t){return ll(la,-180+360*t,1.002);});})(lat);
+  for(var lng=-180;lng<180;lng+=30)(function(lo){line(function(t){return ll(-90+180*t,lo,1.002);});})(lng);
+  G.lines=buf(new Float32Array(L)); G.nl=L.length/3;
+  var V=[],U=[],I=[],B=90,A=180;
+  for(var i=0;i<=B;i++)for(var j=0;j<=A;j++){
+    var la=90-180*i/B, q=ll(la,-180+360*j/A,0.995); V.push(q[0],q[1],q[2]);
+    var lc=Math.max(-85.0511,Math.min(85.0511,la))*Math.PI/180;   // the basemap texture is web-mercator
+    U.push(j/A, 0.5-Math.log(Math.tan(Math.PI/4+lc/2))/(2*Math.PI));
+  }
+  for(i=0;i<B;i++)for(j=0;j<A;j++){var a=i*(A+1)+j,b=a+A+1;I.push(a,b,a+1,b,b+1,a+1);}
+  G.sph=buf(new Float32Array(V)); G.uvb=buf(new Float32Array(U)); G.ibuf=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,G.ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(I),gl.STATIC_DRAW); G.ni=I.length;
+  function buf(a){var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);return b;}
+  G.buf=buf;
+  // mouse / touch / wheel
+  // touch / mouse: one pointer turns the globe, two pointers pinch-zoom. Only tracked pointers move it (a stray second finger used to
+  // mix its coordinates into the drag and made the globe jump); redraws are coalesced to one per animation frame.
+  var ptrs={}, pd=0;
+  function sched(){ if(G.q) return; G.q=1; requestAnimationFrame(function(){G.q=0;draw3();}); }
+  function count(){return Object.keys(ptrs).length;}
+  function rebase(){ Object.keys(ptrs).forEach(function(k){ptrs[k].fresh=false;}); pd=0; }   // after a finger lands or lifts the remaining ones re-anchor instead of jumping
+  cv.addEventListener('pointerdown',function(e){ptrs[e.pointerId]={x:e.clientX,y:e.clientY,fresh:false};G.auto=false;cv.style.cursor='grabbing';try{cv.setPointerCapture(e.pointerId);}catch(x){} rebase();});
+  function up(e){ if(!ptrs[e.pointerId]) return; delete ptrs[e.pointerId];cv.style.cursor='grab'; rebase(); }
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
+  cv.addEventListener('pointermove',function(e){
+    var p=ptrs[e.pointerId]; if(!p) return;
+    var n=count();
+    if(!p.fresh){ p.x=e.clientX; p.y=e.clientY; p.fresh=true; return; }
+    if(n===1){
+      var k=0.0045*Math.max(0.5,G.dist/3.2);   // slower turning when zoomed in
+      G.yaw+=(e.clientX-p.x)*k; G.pitch=Math.max(-1.45,Math.min(1.45,G.pitch+(e.clientY-p.y)*k));
+      p.x=e.clientX;p.y=e.clientY; sched();
+    } else if(n===2){
+      p.x=e.clientX;p.y=e.clientY;
+      var ids=Object.keys(ptrs), a=ptrs[ids[0]], b=ptrs[ids[1]];
+      if(!a.fresh||!b.fresh){ return; }
+      var d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(pd>0&&d>0){ var r=Math.max(0.94,Math.min(1.06,pd/d)); G.dist=Math.max(1.4,Math.min(8,G.dist*r)); sched(); }   // pinch zooms; the two fingers never turn the globe
+      pd=d;
+    }
+  });
+  // keep the browser from scrolling / zooming the page under the canvas (iOS ignores touch-action for pinch)
+  ['gesturestart','gesturechange','gestureend'].forEach(function(t){cv.addEventListener(t,function(e){e.preventDefault();});});
+  cv.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+  cv.addEventListener('wheel',function(e){e.preventDefault();G.dist=Math.max(1.4,Math.min(8,G.dist*Math.exp(e.deltaY*0.001)));sched();},{passive:false});
+  if(window.matchMedia&&window.matchMedia('(pointer:fine)').matches) cv.addEventListener('dblclick',function(){G.auto=!G.auto;});   // mouse only: a touch double-tap used to start the spin mid-gesture
+  new ResizeObserver(function(){draw3();}).observe(cv);
+  return G;
+}
+var TEXMAP=null, TEXBUSY=false;
+function ensureGlobeTex(){   // draw the loaded basemap (PMTiles) into a world texture and wrap it around the globe
+  if(!G) return;
+  if(!S.map){ if(G.tex){G.gl.deleteTexture(G.tex);G.tex=null;} TEXMAP=null; return; }
+  if(TEXMAP===S.map||TEXBUSY||!haveMapLib()||typeof protomapsL==='undefined') return;
+  TEXBUSY=true; var hint=$('g3hint'), blob=S.map; if(hint) hint.textContent='Drawing the map onto the globe...';
+  installBasemap();
+  b2h(blob).then(function(mz){
+    var Z=3, N=1<<Z, T=256, div=document.createElement('div');
+    div.style.cssText='position:fixed;left:-10000px;top:0;width:'+(N*T)+'px;height:'+(N*T)+'px';
+    document.body.appendChild(div);
+    var m=L.map(div,{zoomControl:false,attributionControl:false,zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false,inertia:false}).setView([0,0],Z,{animate:false});
+    var lay=protomapsL.leafletLayer({url:BM_URL,flavor:'dark',lang:'en',maxDataZoom:mz,keepBuffer:0,devicePixelRatio:1}), done=false;   // 1x tiles: 64 phone-density canvases would run out of memory
+    function fin(){
+      if(done) return; done=true;
+      try{
+        var cv=document.createElement('canvas'); cv.width=cv.height=N*T; var cx=cv.getContext('2d'); cx.fillStyle='#0a0e14'; cx.fillRect(0,0,cv.width,cv.height);
+        Object.keys(lay._tiles).forEach(function(k){var t=lay._tiles[k],c=t.coords; if(c.z===Z&&c.x>=0&&c.x<N&&c.y>=0&&c.y<N&&t.el.width) cx.drawImage(t.el,c.x*T,c.y*T,T,T);});
+        var gl=G.gl; if(G.tex) gl.deleteTexture(G.tex);
+        var tx=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,tx);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        G.tex=tx; TEXMAP=blob;
+      }catch(e){ say('Could not draw the map on the globe: '+e.message); }
+      try{m.remove();}catch(e){} div.remove(); TEXBUSY=false; setPoints();
+    }
+    lay.on('load',function(){setTimeout(fin,400);}); setTimeout(fin,25000); lay.addTo(m);
+  }).catch(function(){ TEXBUSY=false; });
+}
+function setPoints(){
+  var g=glInit(); if(!g) return;
+  var seen={},P=[],sl=0,sg=0,cn=0;
+  visibleRows().forEach(function(r){
+    var gp=geo(r); if(!gp) return;
+    var k=gp[0].toFixed(2)+','+gp[1].toFixed(2); if(seen[k]) return; seen[k]=1;
+    var q=ll(gp[0],gp[1],1.004); P.push(q[0],q[1],q[2]); sl+=q[0];sg+=q[1];cn+=q[2];
+  });
+  g.pts=g.buf(new Float32Array(P)); g.npts=P.length/3;
+  if(g.npts&&g.faced!==S.rows){g.faced=S.rows;var L=Math.hypot(sl,sg,cn)||1;g.yaw=-Math.atan2(sl,cn);g.pitch=Math.asin(sg/L);}   // turn the globe to face the middle of the hosts
+  var h=$('g3hint'); h.textContent=g.npts?g.npts+' locations. Drag to turn, pinch or scroll to zoom, double-click to stop or start the spin.':'';
+  draw3();
+}
+function drawScene(model,view,proj,w,h,k,clearAlpha){
+  var g=G,gl=g.gl,L=g.loc;
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  var mvp=mul(proj,mul(view,model));
+  gl.uniformMatrix4fv(L.mvp,false,mvp); gl.uniform1f(L.px,h*0.02); gl.uniform1f(L.k,k);
+  gl.useProgram(g.pr);
+  gl.enableVertexAttribArray(L.p);
+  if(g.tex){
+    gl.useProgram(g.pr2); gl.uniformMatrix4fv(g.loc2.mvp,false,mvp);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,g.tex); gl.uniform1i(g.loc2.tex,0);
+    gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1);
+    gl.bindBuffer(gl.ARRAY_BUFFER,g.sph); gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,g.uvb); gl.vertexAttribPointer(1,2,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ibuf); gl.drawElements(gl.TRIANGLES,g.ni,gl.UNSIGNED_SHORT,0);
+    gl.disableVertexAttribArray(1); gl.useProgram(g.pr);
+    gl.uniformMatrix4fv(L.mvp,false,mvp); gl.uniform1f(L.px,h*0.02); gl.uniform1f(L.k,k);
+  } else {
+    gl.uniform1f(L.round,0); gl.uniform4f(L.col,0.06,0.09,0.14,1);
+    gl.bindBuffer(gl.ARRAY_BUFFER,g.sph); gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ibuf); gl.drawElements(gl.TRIANGLES,g.ni,gl.UNSIGNED_SHORT,0);
+    gl.uniform4f(L.col,0.28,0.34,0.44,1);
+    gl.bindBuffer(gl.ARRAY_BUFFER,g.lines); gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,0,0); gl.drawArrays(gl.LINES,0,g.nl);   // graticule only when there is no basemap
+  }
+  gl.uniform1f(L.round,0);
+  if(g.npts){gl.uniform1f(L.round,1);gl.uniform4f(L.col,0.25,0.9,0.4,1);gl.bindBuffer(gl.ARRAY_BUFFER,g.pts);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.POINTS,0,g.npts);}
+}
+function draw3(){
+  if(!G||XR||MODE!=='3d') return;
+  var cv=G.cv,gl=G.gl,dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(cv.clientWidth*dpr)),h=Math.max(1,Math.round(cv.clientHeight*dpr));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  drawScene(mul(rx(G.pitch),ry(G.yaw)),tr(0,0,-G.dist),persp(0.8,w/h,0.1,50),h,1,0);
+}
+setInterval(function(){if(G&&G.auto&&!XR&&(MODE==='3d')&&!document.hidden){G.yaw+=0.004;draw3();}},33);
+
+// ---- WebXR (VR / AR) ---------------------------------------------------------------------
+async function xrBlocker(kind){
+  if(!globalThis.isSecureContext) return 'this page is not a secure context (needs https or localhost; a file:// page does not qualify in most browsers)';
+  if(!navigator.xr) return window.top!==window?'WebXR is not exposed in this embedded frame; open the page in its own tab':'this browser has no WebXR';
+  try{ if(await navigator.xr.isSessionSupported(kind)) return ''; }catch(e){ return 'WebXR check failed ('+(e.message||e.name)+')'; }
+  return kind==='immersive-ar'?'no AR-capable device or runtime was detected (Chrome on an ARCore Android phone, or a headset browser)':'no VR headset or WebXR runtime was detected';
+}
+async function probeXr(){
+  for(var m of ['vr','ar']){
+    var b=document.querySelector('#modes [data-mode="'+m+'"]'), why=await xrBlocker('immersive-'+m);
+    b.dataset.xr=why?'no':'yes'; b.dataset.why=why;
+    b.title=why?m.toUpperCase()+' is not available here: '+why:(m==='vr'?'Immersive VR':'Augmented reality (the globe floats in front of you)');
+  }
+}
+async function startXr(m){
+  var why=await xrBlocker('immersive-'+m); if(why){ say(m.toUpperCase()+': '+why); return false; }
+  var g=glInit(); if(!g){ say('WebGL is not available'); return false; }
+  try{
+    await g.gl.makeXRCompatible();
+    var sess=await navigator.xr.requestSession('immersive-'+m,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+    var layer=new XRWebGLLayer(sess,g.gl,{alpha:m==='ar'}); await sess.updateRenderState({baseLayer:layer});
+    var ref; try{ ref=await sess.requestReferenceSpace('local-floor'); }catch(e){ ref=await sess.requestReferenceSpace('local'); }
+    XR={sess:sess,layer:layer,ref:ref,kind:m,yaw:0,pitch:0,scale:m==='ar'?0.12:0.4,pos:m==='ar'?[0,-0.05,-0.7]:[0,1.35,-1.4]};
+    $('xrexit').style.display='block';
+    sess.addEventListener('end',function(){XR=null;$('xrexit').style.display='none';setMode('3d');});
+    sess.addEventListener('select',function(){XR&&(XR.spin=!XR.spin);});
+    sess.requestAnimationFrame(xrFrame); return true;
+  }catch(e){ XR=null; say(m.toUpperCase()+' could not start: '+(e.message||e)); return false; }
+}
+function xrFrame(t,frame){
+  if(!XR) return; var sess=XR.sess; sess.requestAnimationFrame(xrFrame);
+  var pose=frame.getViewerPose(XR.ref); if(!pose) return;
+  // thumbstick on any controller turns / pushes the globe
+  sess.inputSources.forEach(function(src){var a=src.gamepad&&src.gamepad.axes; if(a&&a.length>=4){XR.yaw+=a[2]*0.03;XR.pitch=Math.max(-1.4,Math.min(1.4,XR.pitch+a[3]*0.03));}});
+  if(XR.spin||(!sess.inputSources.length&&XR.kind==='vr')) XR.yaw+=0.004;
+  var gl=G.gl; gl.bindFramebuffer(gl.FRAMEBUFFER,XR.layer.framebuffer);
+  if(XR.kind==='ar') gl.clearColor(0,0,0,0); else gl.clearColor(0.02,0.03,0.05,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  var model=mul(tr(XR.pos[0],XR.pos[1],XR.pos[2]),mul(rx(XR.pitch),mul(ry(XR.yaw),sc(XR.scale))));
+  pose.views.forEach(function(v){var vp=XR.layer.getViewport(v);gl.viewport(vp.x,vp.y,vp.width,vp.height);drawScene(model,v.transform.inverse.matrix,v.projectionMatrix,vp.height,XR.scale,0);});
+}
+function endXr(){ if(XR) XR.sess.end().catch(function(){}); }
+
+// ---- modes: App / 2D (map or cards) / 3D / VR / AR -------------------------------------------
+var MODE='data', MODE_SET=false;
+async function setMode(m){
+  MODE_SET=true;
+  if((m==='vr'||m==='ar')&&!XR){ if(!await startXr(m)) return; }
+  else if(m!=='vr'&&m!=='ar'&&XR){ endXr(); }
+  MODE=m; applyMode();
+}
+function applyMode(){
+  document.querySelectorAll('#modes button').forEach(function(b){b.classList.toggle('act',b.dataset.mode===MODE);});
+  var frm=$('appfrm'), map=$('map'), cards=$('cards'), cv=$('g3'), hint=$('g3hint'), e=$('empty');
+  frm.style.display=MODE==='app'?'block':'none';
+  var is2d=MODE==='2d', gl=(MODE==='3d'||MODE==='vr'||MODE==='ar');
+  map.style.display=is2d?'block':'none';
+  cards.style.display=(MODE==='data')?'grid':'none';
+  cv.style.display=gl?'block':'none'; hint.style.display=(MODE==='3d')?'block':'none';
+  if(MODE==='app'||gl&&!S.rows){ if(!(S.rows&&gl)) e.style.display='none'; }
+  if(is2d){
+    if(haveMapLib()){ initMap(); MAP.invalidateSize(); fitMinZoom(); if(DIRT.map){DIRT.map=0;drawMarkers();} }
+    else if(DIRT.map){ DIRT.map=0; mapNote('Map libraries not found: the 3D view and card view still work'); e.style.display='none'; }
+    if(!S.rows) e.style.display='none';
+  } else mapNote('');
+  if(MODE==='data'&&DIRT.cards){ DIRT.cards=0; showCards(); if(!S.rows) e.style.display='none'; }
+  if(gl){ if(glInit()){ ensureGlobeTex(); if(DIRT.g3||!G.pts){DIRT.g3=0;setPoints();} else draw3(); } else hint.textContent='WebGL is not available in this browser.'; e.style.display='none'; }
+}
+document.querySelectorAll('#modes button').forEach(function(b){b.addEventListener('click',function(){setMode(b.dataset.mode);});});
+probeXr(); if(navigator.xr&&navigator.xr.addEventListener) navigator.xr.addEventListener('devicechange',probeXr);
+boot();
+</script>
+</body>
+</html>
